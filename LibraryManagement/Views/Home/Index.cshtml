@@ -1,0 +1,166 @@
+@{ ViewData["Title"] = "Trang chủ"; }
+
+<!-- Hero Section -->
+<div class="mb-8 bg-gradient-to-r from-indigo-600/20 to-purple-600/20 border border-indigo-500/20 rounded-2xl p-6 lg:p-8">
+    <h1 class="text-3xl lg:text-4xl font-bold bg-gradient-to-r from-indigo-400 to-purple-400 bg-clip-text text-transparent mb-2">Thư viện sách</h1>
+    <p class="text-gray-400">Khám phá và mượn sách từ bộ sưu tập phong phú của chúng tôi</p>
+</div>
+
+<!-- Filters & Search -->
+<div class="flex flex-col sm:flex-row gap-4 mb-6">
+    <div class="relative flex-1">
+        <i class="fas fa-search absolute left-4 top-1/2 -translate-y-1/2 text-gray-500"></i>
+        <input id="searchInput" type="text" placeholder="Tìm sách theo tên hoặc tác giả..."
+               class="w-full pl-11 pr-4 py-3 bg-gray-900 border border-gray-700 rounded-xl text-white placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-indigo-500 transition-all" />
+    </div>
+    <select id="categoryFilter" class="px-4 py-3 bg-gray-900 border border-gray-700 rounded-xl text-white focus:outline-none focus:ring-2 focus:ring-indigo-500 transition-all min-w-[180px]">
+        <option value="">Tất cả danh mục</option>
+    </select>
+</div>
+
+<!-- Book Grid -->
+<div id="bookGrid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
+    <!-- Books loaded via AJAX -->
+</div>
+
+<!-- Loading -->
+<div id="loading" class="hidden text-center py-12">
+    <i class="fas fa-spinner fa-spin text-3xl text-indigo-500"></i>
+    <p class="text-gray-400 mt-3">Đang tải sách...</p>
+</div>
+
+<!-- Empty State -->
+<div id="emptyState" class="hidden text-center py-16">
+    <i class="fas fa-book-open text-5xl text-gray-700 mb-4"></i>
+    <p class="text-gray-400 text-lg">Không tìm thấy sách nào</p>
+</div>
+
+<!-- Pagination -->
+<div id="pagination" class="flex items-center justify-center gap-2 mt-8"></div>
+
+@section Scripts {
+<script>
+    let currentPage = 1;
+    const pageSize = 8;
+
+    $(document).ready(function () {
+        loadCategories();
+        loadBooks();
+
+        // Search with debounce
+        $('#searchInput').on('input', debounce(function () {
+            currentPage = 1;
+            loadBooks();
+        }, 400));
+
+        // Filter by category
+        $('#categoryFilter').on('change', function () {
+            currentPage = 1;
+            loadBooks();
+        });
+    });
+
+    function loadCategories() {
+        $.get('/api/categories', function (data) {
+            data.forEach(c => {
+                $('#categoryFilter').append(`<option value="${c.id}">${c.name}</option>`);
+            });
+        });
+    }
+
+    function loadBooks() {
+        const search = $('#searchInput').val();
+        const categoryId = $('#categoryFilter').val();
+
+        $('#loading').removeClass('hidden');
+        $('#bookGrid').html('');
+        $('#emptyState').addClass('hidden');
+
+        $.get('/api/books', { page: currentPage, pageSize: pageSize, categoryId: categoryId || null, search: search || null }, function (data) {
+            $('#loading').addClass('hidden');
+
+            if (data.items.length === 0) {
+                $('#emptyState').removeClass('hidden');
+                $('#pagination').html('');
+                return;
+            }
+
+            let html = '';
+            data.items.forEach(book => {
+                const coverImg = book.coverImagePath
+                    ? `<img src="${book.coverImagePath}" alt="${book.title}" class="w-full h-56 object-cover" />`
+                    : `<div class="w-full h-56 bg-gradient-to-br from-indigo-600/30 to-purple-600/30 flex items-center justify-center"><i class="fas fa-book text-4xl text-indigo-400/50"></i></div>`;
+
+                const qtyBadge = book.quantity > 0
+                    ? `<span class="px-2 py-1 bg-emerald-500/20 text-emerald-400 rounded-full text-xs font-medium">Còn ${book.quantity}</span>`
+                    : `<span class="px-2 py-1 bg-red-500/20 text-red-400 rounded-full text-xs font-medium">Hết sách</span>`;
+
+                html += `
+                    <div class="bg-gray-900 border border-gray-800 rounded-2xl overflow-hidden hover:border-indigo-500/40 transition-all duration-300 hover:shadow-lg hover:shadow-indigo-500/10 group cursor-pointer" onclick="window.location='/Home/Detail/${book.id}'">
+                        <div class="overflow-hidden">${coverImg}</div>
+                        <div class="p-4">
+                            <div class="flex items-start justify-between gap-2 mb-2">
+                                <h3 class="font-semibold text-white group-hover:text-indigo-400 transition-colors line-clamp-2">${book.title}</h3>
+                                ${qtyBadge}
+                            </div>
+                            <p class="text-sm text-gray-400 mb-1"><i class="fas fa-user-pen mr-1 text-gray-600"></i> ${book.author}</p>
+                            <p class="text-xs text-gray-500"><i class="fas fa-tag mr-1"></i> ${book.categoryName}</p>
+                            ${book.publishYear ? `<p class="text-xs text-gray-500 mt-1"><i class="fas fa-calendar mr-1"></i> ${book.publishYear}</p>` : ''}
+                        </div>
+                    </div>
+                `;
+            });
+            $('#bookGrid').html(html);
+
+            // Render pagination
+            renderPagination(data.currentPage, data.totalPages);
+        }).fail(function () {
+            $('#loading').addClass('hidden');
+            showToast('Lỗi tải danh sách sách', 'error');
+        });
+    }
+
+    function renderPagination(current, total) {
+        if (total <= 1) { $('#pagination').html(''); return; }
+
+        let html = '';
+        html += `<button onclick="goToPage(${current - 1})" class="px-3 py-2 rounded-lg text-sm ${current === 1 ? 'bg-gray-800 text-gray-600 cursor-not-allowed' : 'bg-gray-800 text-gray-300 hover:bg-indigo-600 hover:text-white'} transition-all" ${current === 1 ? 'disabled' : ''}><i class="fas fa-chevron-left"></i></button>`;
+
+        for (let i = 1; i <= total; i++) {
+            if (i === 1 || i === total || (i >= current - 1 && i <= current + 1)) {
+                html += `<button onclick="goToPage(${i})" class="px-3.5 py-2 rounded-lg text-sm font-medium ${i === current ? 'bg-indigo-600 text-white shadow-lg shadow-indigo-500/25' : 'bg-gray-800 text-gray-300 hover:bg-gray-700'} transition-all">${i}</button>`;
+            } else if (i === current - 2 || i === current + 2) {
+                html += `<span class="px-2 text-gray-500">...</span>`;
+            }
+        }
+
+        html += `<button onclick="goToPage(${current + 1})" class="px-3 py-2 rounded-lg text-sm ${current === total ? 'bg-gray-800 text-gray-600 cursor-not-allowed' : 'bg-gray-800 text-gray-300 hover:bg-indigo-600 hover:text-white'} transition-all" ${current === total ? 'disabled' : ''}><i class="fas fa-chevron-right"></i></button>`;
+
+        $('#pagination').html(html);
+    }
+
+    function goToPage(page) {
+        currentPage = page;
+        loadBooks();
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    // Mượn sách (AJAX)
+    function borrowBook(bookId) {
+        $.ajax({
+            url: '/api/borrows',
+            type: 'POST',
+            contentType: 'application/json',
+            data: JSON.stringify({ bookId: bookId }),
+            success: function (data) {
+                showToast(`Mượn sách "${data.bookTitle}" thành công!`, 'success');
+                loadBooks();
+            },
+            error: function (xhr) {
+                const msg = xhr.responseJSON?.message || 'Lỗi khi mượn sách';
+                showToast(msg, 'error');
+            }
+        });
+    }
+</script>
+}

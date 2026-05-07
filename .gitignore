@@ -1,0 +1,36 @@
+## [Visual Studio / .NET]
+bin/
+obj/
+*.user
+*.suo
+*.sln.docstates
+*.userosscache
+*.sln.DotSettings.user
+
+## [Rider / JetBrains]
+.idea/
+*.sln.DotSettings
+*.sln.DotSettings.user
+cmake-build-*/
+build/
+
+## [User Uploads / Data]
+# Ignore uploaded book covers but keep the folder structure
+LibraryManagement/wwwroot/images/books/*
+!LibraryManagement/wwwroot/images/books/.gitkeep
+
+## [Local Settings]
+# Keep appsettings.json but ignore development-specific or secret files if necessary
+# LibraryManagement/appsettings.Development.json
+# LibraryManagement/appsettings.json
+
+## [OS Specific]
+.DS_Store
+Thumbs.db
+
+## [Docker]
+.dockerignore
+
+## [Publishing]
+publish/
+dist/
